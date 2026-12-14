@@ -108,11 +108,29 @@ const demo = $('#demo');
 const main = $('#main');
 const storageKey = 'mitten.quote.v1';
 const rates = {2:65,4:82};
+const tradingYears = Array.from({length:227},(_,i)=>String(2026-i));
+const turnoverBands = [
+  ['Under £50,000',50000],
+  ['£50,000 to under £100,000',100000],
+  ['£100,000 to under £250,000',250000],
+  ['£250,000 to under £500,000',500000],
+  ['£500,000 to under £1 million',1000000],
+  ['£1 million or more',Infinity]
+];
+const turnoverChoices = turnoverBands.map(([label])=>label);
+const turnoverBandFor = amount => turnoverBands.find(([,limit])=>amount<limit)?.[0] || '';
 const coverDates = '7 December 2026 to 6 December 2027';
 const starts = '7 December 2026';
 const fresh = () => ({answers:{}, route:'activity', quote:null, previous:null, accepted:null, purchase:null, revision:0, requote:false, candidate:null, repriceGroup:null, repriceField:null, returnTo:null, fail:{}});
 function read() {
-  try { return {...fresh(), ...JSON.parse(localStorage.getItem(storageKey) || '{}')}; }
+  try {
+    const saved={...fresh(), ...JSON.parse(localStorage.getItem(storageKey) || '{}')};
+    const turnover=saved.answers.turnover;
+    if(typeof turnover==='string'&&/^\d+(\.\d{1,2})?$/.test(turnover)&&Number.isFinite(Number(turnover))){
+      saved.answers.turnover=turnoverBandFor(Number(turnover));
+    }
+    return saved;
+  }
   catch { return fresh(); }
 }
 let model = read();
@@ -198,15 +216,21 @@ function wrapField(markup,error) {
   return `<div class="input-shell ${error?'has-error':''}">${error?errorMark:''}${markup}</div>`;
 }
 function field(name,label,opts={}) {
-  const {data=model.answers, type='text', placeholder='',wide=false, choices=null, auto='off', mode='',helper=''}=opts;
+  const {data=model.answers, type='text', placeholder='',wide=false, choices=null, prompt='Choose an option', auto='off', mode='',helper=''}=opts;
   const error=errors[name];
   const val=data[name] ?? '';
   const attr=`id="${name}" name="${name}" ${error?'aria-invalid="true"':''} ${error||helper?`aria-describedby="hint-${name}"`:''}`;
   const control=choices?
-    `<select ${attr}><option value="">Choose an option</option>${choices.map(x=>`<option ${val===x?'selected':''}>${esc(x)}</option>`).join('')}</select>`:
+    `<select ${attr}><option value="">${esc(prompt)}</option>${choices.map(x=>`<option ${val===x?'selected':''}>${esc(x)}</option>`).join('')}</select>`:
     `<input ${attr} type="${type}" value="${esc(val)}" placeholder="${esc(placeholder)}" autocomplete="${auto}" ${mode?`inputmode="${mode}"`:''}>`;
   return `<div class="field ${wide?'full':''}"><label for="${name}">${label}</label>${wrapField(control,error)}
     ${error||helper?`<span id="hint-${name}" class="${error?'field-error':'field-helper'}" ${error?'role="alert"':''}>${error||helper}</span>`:''}</div>`;
+}
+function yearField() {
+  return field('year','Trading since',{choices:tradingYears,prompt:'Select a year'});
+}
+function turnoverField() {
+  return field('turnover','Annual turnover',{choices:turnoverChoices,prompt:'Select a range'});
 }
 function activityField() {
   const error=errors.activity;
@@ -311,7 +335,7 @@ function groups(editable) {
   const defs=[
     ['Your business',[['Business name',esc(businessName())],['Business activity',esc(value('activity'))],['Trading since',esc(value('year'))]]],
     ['Your premises',[['Business address',esc(value('address'))],['Premises',esc([shop,value('tenure')].filter(Boolean).join(' · '))],['Equipment kept on site',esc(value('onSite'))]]],
-    ['Employees &amp; turnover',[['Employees',esc(value('employees'))],['Annual turnover',value('turnover')?money(value('turnover')):'']]],
+    ['Employees &amp; turnover',[['Employees',esc(value('employees'))],['Annual turnover',esc(value('turnover'))]]],
     ['Claims history',[['Previous insurance claims',esc(value('claims'))]]],
     ['Your cover',[['Public liability','Up to £1,000,000'],['Business equipment','£15,000'],['Equipment excess','£250 per claim'],['Not covered','Stock spoilage'],['Cover starts',starts]]],
     ['Contact details',[['Contact name',esc(value('contact'))],['Email address',esc(value('email'))]]]
@@ -359,8 +383,8 @@ function question(route) {
     ${tile('cover','equipment','Business equipment','Cover for equipment such as your till, oven or mixer.',true,'equipment','<strong class="cover-value">£15,000 cover</strong><span>£250 excess per equipment claim</span>')}
     </div>${errorLine('cover')}</fieldset>${box('What’s excluded','Stock spoilage isn’t covered.')}${lines([['Cover starts',starts]])}`,saveLabel);
   if(route==='trading') return form(route,`<div class="fields">
-    ${field('year','Trading since',{mode:'numeric',placeholder:'YYYY'})}
-    ${field('turnover','Annual turnover (£)',{mode:'numeric'})}
+    ${yearField()}
+    ${turnoverField()}
     ${field('employees','Number of employees',{mode:'numeric'})}
     ${field('claims','Previous insurance claims',{choices:['None','Yes']})}</div>`,saveLabel==='Continue'?'Check your answers':saveLabel);
   return form('review',groups(true),'Get my quote');
@@ -476,8 +500,8 @@ function reviewEditor() {
   if(i===4) return heading('Edit your cover')+question('cover');
   const names={0:'Your business',2:'Employees &amp; turnover',3:'Claims history',5:'Contact details'};
   const fields={
-    0:()=>`${field('businessName','Business name',{wide:true})}${field('year','Trading since',{mode:'numeric'})}${activityField()}`,
-    2:()=>field('employees','Number of employees',{mode:'numeric'})+field('turnover','Annual turnover (£)',{mode:'numeric'}),
+    0:()=>`${field('businessName','Business name',{wide:true})}${yearField()}${activityField()}`,
+    2:()=>field('employees','Number of employees',{mode:'numeric'})+turnoverField(),
     3:()=>field('claims','Previous insurance claims',{choices:['None','Yes'],wide:true}),
     5:()=>field('contact','Contact name',{auto:'name'})+field('email','Email address',{type:'email',auto:'email'})
   };
@@ -490,8 +514,8 @@ const required = {
   activity:'Enter your business activity.',businessName:'Enter your business name.',
   contact:'Enter a contact name.',email:'Enter an email address.',premises:'Choose where you operate.',
   address:'Enter your business address.',tenure:'Choose whether you own or lease the premises.',
-  onSite:'Tell us if you keep equipment on site.',year:'Enter the year you started trading.',
-  turnover:'Enter your annual turnover.',employees:'Enter the number of employees.',claims:'Choose whether you’ve had previous claims.'
+  onSite:'Tell us if you keep equipment on site.',year:'Select the year you started trading.',
+  turnover:'Select your annual turnover range.',employees:'Enter the number of employees.',claims:'Choose whether you’ve had previous claims.'
 };
 const checks = {
   activity:['activity'],business:['businessName','contact','email'],premises:['premises','address','tenure','onSite'],
@@ -531,8 +555,8 @@ function validate(fields) {
   for (const name of fields) {
     if (!String(value(name)).trim()) errors[name]=required[name];
     else if (name==='email'&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value(name))) errors[name]='Enter an email address in the right format.';
-    else if (name==='year'&&(!/^\d{4}$/.test(value(name))||Number(value(name))<1800||Number(value(name))>2026)) errors[name]='Enter a four-digit trading year up to 2026.';
-    else if (name==='turnover'&&(!/^\d+(\.\d{1,2})?$/.test(value(name))||!Number.isFinite(Number(value(name))))) errors[name]='Enter an amount in pounds, for example 180000.';
+    else if (name==='year'&&!tradingYears.includes(value(name))) errors[name]=required.year;
+    else if (name==='turnover'&&!turnoverChoices.includes(value(name))) errors[name]=required.turnover;
     else if (name==='employees') {
       const problem=employeeProblem(value(name));
       if (problem) errors[name]=problem;
@@ -633,7 +657,7 @@ function demoDetails() {
   model.answers={
     activity:'Retail bakery',businessName:'Willow Bakery',contact:'Alex Morgan',
     email:'alex@willowbakery.example',premises:'shop',address:'24 Willow Lane, Bristol, BS1 4QA',
-    tenure:'Lease',onSite:'Yes',liability:true,equipment:true,year:'2023',turnover:'180000',employees:'2',claims:'None'
+    tenure:'Lease',onSite:'Yes',liability:true,equipment:true,year:'2023',turnover:turnoverBandFor(180000),employees:'2',claims:'None'
   };
   model.returnTo=null;
   invalidate();
@@ -741,7 +765,7 @@ document.addEventListener('submit',event=>{
     return;
   }
   if(kind==='cover') {
-    if(!value('liability')||!value('equipment')) errors.cover='Select both types of cover to quote this demo policy.';
+    if(!value('liability')||!value('equipment')) errors.cover='Select both types of cover to continue.';
   } else validate(checks[kind]||[]);
   if(invalid()) return;
   if(model.returnTo!==null){endReviewEdit();return;}
@@ -784,6 +808,14 @@ function capture(event) {
   const next=target.type==='checkbox'?target.checked:target.value;
   if(value(name)===next) return;
   model.answers[name]=next;
+  if(kind==='cover'&&errors.cover&&value('liability')&&value('equipment')){
+    delete errors.cover;
+    $('#err-cover',form)?.remove();
+    form.querySelectorAll('[aria-describedby="err-cover"]').forEach(control=>{
+      control.removeAttribute('aria-describedby');
+      control.removeAttribute('aria-invalid');
+    });
+  }
   if(name==='activity'&&event.type==='input'){
     renderActivityResults(target);
     if(String(next).trim())clearActivityError(target);
