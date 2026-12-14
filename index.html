@@ -87,6 +87,24 @@ dialog input[type="checkbox"]{margin-right:5px}
   .hero-art{min-height:0;aspect-ratio:7 / 6;max-height:440px}
   .how{grid-template-columns:minmax(0,1fr);gap:16px}
 }
+
+/* Keep the arrow inset and reserve its space in every select state. */
+.field .input-shell > select {
+  appearance: none;
+  padding-inline-end: 44px;
+}
+.field .input-shell:has(> select)::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: 17px;
+  inset-block-start: calc(50% - 1.5px);
+  inline-size: 6px;
+  block-size: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-50%) rotate(45deg);
+  pointer-events: none;
+}
 </style>
 </head>
 <body>
